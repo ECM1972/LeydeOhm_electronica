@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Laboratorio Ley de Ohm - CIFP Cerdeño</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .slider-thumb::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: currentColor;
+            cursor: pointer;
+            border-radius: 50%;
+        }
+        .math-font { font-family: 'Times New Roman', serif; font-style: italic; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- ICONOS ---
+        const IconZap = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+        );
+        const IconActivity = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+        );
+        const IconBattery = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><rect x="1" y="6" width="18" height="12" rx="2" ry="2"></rect><line x1="23" y1="13" x2="23" y2="11"></line></svg>
+        );
+        const IconCheckCircle = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+        );
+        const IconXCircle = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>
+        );
+        const IconInfo = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+        );
+
+        // --- UTILIDADES ---
+        const formatValue = (val) => {
+            if (val >= 1000000) return (val / 1000000).toFixed(2) + " M";
+            if (val >= 1000) return (val / 1000).toFixed(2) + " k";
+            if (val < 0.001) return (val * 1000000).toFixed(2) + " μ";
+            if (val < 1) return (val * 1000).toFixed(2) + " m";
+            return val.toFixed(2) + " ";
+        };
+
+        const App = () => {
+            const [voltage, setVoltage] = useState(12);
+            const [resistance, setResistance] = useState(1000);
+            const [current, setCurrent] = useState(0.012);
+
+            const [question, setQuestion] = useState(null);
+            const [userAnswer, setUserAnswer] = useState('');
+            const [feedback, setFeedback] = useState(null);
+            const [score, setScore] = useState({ correct: 0, total: 0 });
+
+            const canvasRef = useRef(null);
+            const requestRef = useRef();
+
+            useEffect(() => { setCurrent(voltage / resistance); }, [voltage, resistance]);
+
+            const animate = (time) => {
+                const canvas = canvasRef.current;
+                if (!canvas) return;
+                const ctx = canvas.getContext('2d');
+                const width = canvas.width;
+                const height = canvas.height;
+                ctx.clearRect(0, 0, width, height);
+
+                const margin = 40;
+                ctx.strokeStyle = '#475569';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.roundRect(margin, margin, width - margin * 2, height - margin * 2, 20);
+                ctx.stroke();
+
+                // Batería
+                ctx.fillStyle = '#1e293b'; 
+                ctx.fillRect(margin - 10, height / 2 - 25, 20, 50);
+                
+                // Bombilla
+                const bulbX = width / 2;
+                const bulbY = margin;
+                const i_visual = current * 100;
+                const brightness = Math.min(i_visual * 20, 40); 
+                
+                if (current > 0.0001) {
+                    const gradient = ctx.createRadialGradient(bulbX, bulbY, 5, bulbX, bulbY, 15 + brightness);
+                    gradient.addColorStop(0, `rgba(255, 255, 0, ${Math.min(i_visual, 1)})`);
+                    gradient.addColorStop(1, 'rgba(255, 255, 0, 0)');
+                    ctx.fillStyle = gradient;
+                    ctx.beginPath(); ctx.arc(bulbX, bulbY, 30 + brightness, 0, Math.PI * 2); ctx.fill();
+                }
+
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(bulbX - 25, bulbY - 10, 50, 20);
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(bulbX - 20, bulbY); ctx.lineTo(bulbX - 15, bulbY - 8); ctx.lineTo(bulbX - 5, bulbY + 8);
+                ctx.lineTo(bulbX + 5, bulbY - 8); ctx.lineTo(bulbX + 15, bulbY + 8); ctx.lineTo(bulbX + 20, bulbY);
+                ctx.stroke();
+
+                // Electrones
+                if (current > 0.000001) {
+                    const speed = Math.min(current * 500, 15);
+                    const numElectrons = 12;
+                    ctx.fillStyle = '#3b82f6';
+                    for (let i = 0; i < numElectrons; i++) {
+                        let pos = (i / numElectrons) + (time * speed * 0.0001);
+                        pos = pos % 1;
+                        let ex, ey;
+                        const w = width - margin * 2, h = height - margin * 2;
+                        if (pos < 0.35) { ex = margin + (pos / 0.35) * w; ey = margin; }
+                        else if (pos < 0.5) { ex = width - margin; ey = margin + ((pos - 0.35) / 0.15) * h; }
+                        else if (pos < 0.85) { ex = width - margin - ((pos - 0.5) / 0.35) * w; ey = height - margin; }
+                        else { ex = margin; ey = height - margin - ((pos - 0.85) / 0.15) * h; }
+                        ctx.beginPath(); ctx.arc(ex, ey, 4, 0, Math.PI * 2); ctx.fill();
+                    }
+                }
+                requestRef.current = requestAnimationFrame(animate);
+            };
+
+            useEffect(() => {
+                requestRef.current = requestAnimationFrame(animate);
+                return () => cancelAnimationFrame(requestRef.current);
+            }, [voltage, resistance, current]);
+
+            const generateQuestion = () => {
+                setFeedback(null);
+                setUserAnswer('');
+                const types = ['V', 'I', 'R'];
+                const type = types[Math.floor(Math.random() * types.length)];
+                
+                const prefixes = [
+                    { label: 'μ', factor: 1e-6 },
+                    { label: 'm', factor: 1e-3 },
+                    { label: '', factor: 1 },
+                    { label: 'k', factor: 1e3 },
+                    { label: 'M', factor: 1e6 }
+                ];
+
+                if (type === 'V') {
+                    const pI = prefixes[Math.floor(Math.random() * 3)]; 
+                    const pR = prefixes[Math.floor(Math.random() * 2) + 2]; 
+                    const valI = (Math.random() * 9 + 1).toFixed(1);
+                    const valR = (Math.random() * 9 + 1).toFixed(1);
+                    const ans = valI * pI.factor * valR * pR.factor;
+                    setQuestion({ 
+                        type: 'V', 
+                        data: { valI, pI, valR, pR }, 
+                        given: [`I = ${valI} ${pI.label}A`, `R = ${valR} ${pR.label}Ω`], 
+                        answer: ans.toFixed(2), 
+                        unit: 'V',
+                        steps: [
+                            { desc: 'Identificar fórmula:', formula: 'V = I · R' },
+                            { desc: 'Convertir a unidades base:', formula: `I = ${valI} · 10^{${Math.log10(pI.factor)}} A, R = ${valR} · 10^{${Math.log10(pR.factor)}} Ω` },
+                            { desc: 'Sustituir y calcular:', formula: `V = (${valI * pI.factor}) · (${valR * pR.factor}) = ${ans.toFixed(2)} V` }
+                        ]
+                    });
+                } else if (type === 'I') {
+                    const pR = prefixes[Math.floor(Math.random() * 2) + 2]; 
+                    const valV = (Math.random() * 20 + 2).toFixed(0);
+                    const valR = (Math.random() * 5 + 1).toFixed(1);
+                    const ansReal = valV / (valR * pR.factor);
+                    let tL = 'A', tV = ansReal, tF = 1;
+                    if (ansReal < 0.001) { tV = ansReal * 1e6; tL = 'μA'; tF = 1e6; }
+                    else if (ansReal < 1) { tV = ansReal * 1e3; tL = 'mA'; tF = 1e3; }
+                    setQuestion({ 
+                        type: 'I', 
+                        data: { valV, valR, pR, tL, tF },
+                        given: [`V = ${valV} V`, `R = ${valR} ${pR.label}Ω`], 
+                        answer: tV.toFixed(2), 
+                        unit: tL,
+                        steps: [
+                            { desc: 'Identificar fórmula:', formula: 'I = V / R' },
+                            { desc: 'Cálculo en unidades base:', formula: `I = ${valV} / (${valR * pR.factor}) = ${ansReal.toFixed(6)} A` },
+                            { desc: `Convertir a ${tL}:`, formula: `${ansReal.toFixed(6)} A · ${tF} = ${tV.toFixed(2)} ${tL}` }
+                        ]
+                    });
+                } else {
+                    const pI = prefixes[Math.floor(Math.random() * 2) + 1]; 
+                    const valV = (Math.random() * 24 + 1).toFixed(0);
+                    const valI = (Math.random() * 10 + 1).toFixed(1);
+                    const ansReal = valV / (valI * pI.factor);
+                    let tL = 'Ω', tV = ansReal, tF = 1;
+                    if (ansReal >= 1e6) { tV = ansReal / 1e6; tL = 'MΩ'; tF = 1e-6; }
+                    else if (ansReal >= 1e3) { tV = ansReal / 1e3; tL = 'kΩ'; tF = 1e-3; }
+                    setQuestion({ 
+                        type: 'R', 
+                        data: { valV, valI, pI, tL, tF },
+                        given: [`V = ${valV} V`, `I = ${valI} ${pI.label}A`], 
+                        answer: tV.toFixed(2), 
+                        unit: tL,
+                        steps: [
+                            { desc: 'Identificar fórmula:', formula: 'R = V / I' },
+                            { desc: 'Cálculo en unidades base:', formula: `R = ${valV} / (${valI * pI.factor}) = ${ansReal.toFixed(2)} Ω` },
+                            { desc: `Convertir a ${tL}:`, formula: `${ansReal.toFixed(2)} Ω · ${tF} = ${tV.toFixed(2)} ${tL}` }
+                        ]
+                    });
+                }
+            };
+
+            const checkAnswer = () => {
+                const userVal = parseFloat(userAnswer.replace(',', '.'));
+                const target = parseFloat(question.answer);
+                if (Math.abs(userVal - target) / target < 0.02) {
+                    setFeedback({ type: 'success', msg: '¡Excelente! Respuesta correcta.' });
+                    setScore(prev => ({ correct: prev.correct + 1, total: prev.total + 1 }));
+                } else {
+                    setFeedback({ type: 'error', msg: `No es exacto. El resultado esperado era ${question.answer} ${question.unit}.` });
+                    setScore(prev => ({ ...prev, total: prev.total + 1 }));
+                }
+            };
+
+            return (
+                <div className="min-h-screen bg-slate-50 text-slate-800 font-sans p-4 md:p-8">
+                    <header className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center mb-8 border-b-4 border-blue-600 pb-4">
+                        <div>
+                            <h1 className="text-3xl md:text-4xl font-extrabold text-slate-900 flex items-center gap-2">
+                                <IconZap className="text-yellow-500 w-8 h-8 md:w-10 md:h-10 fill-current" />
+                                Ley de Ohm Interactiva
+                            </h1>
+                            <p className="text-slate-500 mt-1 uppercase text-xs font-bold tracking-widest">Resolución Paso a Paso habilitada</p>
+                        </div>
+                        <div className="mt-4 md:mt-0 flex flex-col items-end">
+                            <span className="bg-blue-600 text-white px-4 py-1 rounded-full font-bold shadow-md">CIFP Cerdeño</span>
+                            <span className="text-xs text-slate-500 mt-1 font-semibold uppercase tracking-wider">Ciclo de Electrónica</span>
+                            <span className="text-xs text-blue-600 font-bold italic">Eva Cernuda</span>
+                        </div>
+                    </header>
+
+                    <main className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-8">
+                        {/* Panel Izquierdo: Simulador */}
+                        <div className="space-y-6">
+                            <div className="bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
+                                <div className="bg-slate-900 p-4 flex justify-between items-center text-white">
+                                    <h2 className="font-bold flex items-center gap-2 text-sm uppercase tracking-wider"><IconActivity className="text-blue-400 w-4 h-4" /> Laboratorio Virtual</h2>
+                                </div>
+                                <div className="bg-slate-100 flex justify-center p-6 border-b border-slate-200">
+                                    <canvas ref={canvasRef} width={400} height={200} className="w-full max-w-[400px] h-auto bg-white rounded-xl shadow-inner border border-slate-300"></canvas>
+                                </div>
+                                <div className="p-6 space-y-8">
+                                    <div>
+                                        <div className="flex justify-between mb-2">
+                                            <label className="font-bold text-red-600 flex items-center gap-2"><IconBattery className="w-4 h-4" /> Tensión (V)</label>
+                                            <span className="font-mono font-bold bg-red-100 text-red-700 px-3 py-1 rounded">{formatValue(voltage)}V</span>
+                                        </div>
+                                        <input type="range" min="0.1" max="50" step="0.1" value={voltage} onChange={(e) => setVoltage(parseFloat(e.target.value))} className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-red-600 slider-thumb" />
+                                    </div>
+                                    <div>
+                                        <div className="flex justify-between mb-2">
+                                            <label className="font-bold text-amber-600">Resistencia (R)</label>
+                                            <span className="font-mono font-bold bg-amber-100 text-amber-700 px-3 py-1 rounded">{formatValue(resistance)}Ω</span>
+                                        </div>
+                                        <input type="range" min="1" max="10000" step="1" value={resistance} onChange={(e) => setResistance(parseFloat(e.target.value))} className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-amber-500 slider-thumb" />
+                                    </div>
+                                    <div className="bg-blue-50 border-l-4 border-blue-500 p-4 rounded-r-lg flex justify-between items-center shadow-sm">
+                                        <span className="text-xs font-bold text-blue-900 uppercase">Intensidad Resultante (I)</span>
+                                        <div className="text-2xl font-mono font-bold text-blue-700">{formatValue(current)}A</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Panel Derecho: Quiz y Resolución */}
+                        <div className="flex flex-col gap-6">
+                            <div className="bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden flex flex-col">
+                                <div className="bg-indigo-700 p-6 text-white">
+                                    <h2 className="text-xl font-bold">Práctica de Cálculo</h2>
+                                    <div className="flex gap-4 mt-2 text-xs font-mono">
+                                        <div className="bg-white/10 px-2 py-1 rounded uppercase tracking-tighter text-indigo-100">Score: {score.correct} de {score.total}</div>
+                                    </div>
+                                </div>
+
+                                <div className="p-6 flex-1">
+                                    {!question ? (
+                                        <div className="text-center py-8">
+                                            <button onClick={generateQuestion} className="px-8 py-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl transition-all shadow-lg hover:-translate-y-1">Generar Nuevo Problema</button>
+                                            <p className="text-slate-400 text-xs mt-4">Se incluirán múltiplos y submúltiplos.</p>
+                                        </div>
+                                    ) : (
+                                        <div className="space-y-6">
+                                            <div className="flex justify-center gap-4">
+                                                {question.given.map((d, i) => (
+                                                    <div key={i} className="bg-slate-50 border-2 border-slate-100 px-4 py-3 rounded-xl font-mono font-bold text-lg text-slate-700">{d}</div>
+                                                ))}
+                                            </div>
+                                            <div className="text-center font-medium">
+                                                Halla la <span className="text-indigo-600 font-bold underline">{question.type === 'V' ? 'Tensión (V)' : question.type === 'I' ? 'Intensidad (I)' : 'Resistencia (R)'}</span>:
+                                            </div>
+                                            
+                                            <div className="relative">
+                                                <input type="number" value={userAnswer} onChange={(e) => setUserAnswer(e.target.value)} disabled={feedback} placeholder="Escribe tu resultado..." className="w-full p-4 text-center text-2xl font-mono border-2 border-slate-200 rounded-xl focus:border-indigo-500 outline-none transition-all" />
+                                                <span className="absolute right-4 top-1/2 -translate-y-1/2 font-bold text-indigo-400">{question.unit}</span>
+                                            </div>
+
+                                            {!feedback ? (
+                                                <button onClick={checkAnswer} className="w-full py-4 bg-indigo-600 text-white font-bold rounded-xl shadow-md hover:bg-indigo-700 transition-colors">Validar Respuesta</button>
+                                            ) : (
+                                                <div className="space-y-4">
+                                                    <div className={`p-4 rounded-xl text-center border-2 ${feedback.type === 'success' ? 'bg-green-50 text-green-700 border-green-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
+                                                        <div className="font-bold flex items-center justify-center gap-2">
+                                                            {feedback.type === 'success' ? <IconCheckCircle className="w-5 h-5" /> : <IconXCircle className="w-5 h-5" />} 
+                                                            {feedback.msg}
+                                                        </div>
+                                                    </div>
+
+                                                    {/* --- RESOLUCIÓN PASO A PASO --- */}
+                                                    <div className="bg-slate-900 rounded-xl p-5 text-slate-300 border-t-4 border-indigo-500 shadow-inner">
+                                                        <div className="flex items-center gap-2 text-indigo-400 font-bold text-xs uppercase tracking-widest mb-4">
+                                                            <IconInfo className="w-4 h-4" /> Resolución Paso a Paso
+                                                        </div>
+                                                        <div className="space-y-4 font-sans text-sm">
+                                                            {question.steps.map((step, idx) => (
+                                                                <div key={idx} className="border-l border-slate-700 pl-4 py-1">
+                                                                    <div className="text-slate-500 text-xs mb-1 italic">{step.desc}</div>
+                                                                    <div className="font-mono text-white bg-slate-800/50 p-2 rounded border border-slate-700/50 overflow-x-auto whitespace-nowrap">
+                                                                        {step.formula}
+                                                                    </div>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                        <button onClick={generateQuestion} className="w-full mt-6 py-2 bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold rounded uppercase tracking-widest transition-colors">Continuar Practicando</button>
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    </main>
+
+                    <footer className="max-w-6xl mx-auto mt-12 text-center text-slate-400 text-[10px] py-6 border-t border-slate-200">
+                        <p className="mb-1 uppercase tracking-widest">Recurso Educativo - CIFP Cerdeño - Electrónica</p>
+                        <p>Supervisión Técnica: Eva Cernuda</p>
+                    </footer>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
